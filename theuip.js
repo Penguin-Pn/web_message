@@ -81,11 +81,17 @@ function dctj(css) {
   return json;
 }
 
+function makeError(type, message) {
+  return { error: { type, message } };
+}
+
 async function decode(the, blob) {
-  if (!blob) return null;
-  if (!(blob instanceof Blob)) return null;
-  if (blob.size < 24) return null;
-  if (blob.size > (5 * 1024 * 1024)) return null;
+  const invalid = () => makeError("ValueError", "Invalid Input File");
+
+  if (!blob) return invalid();
+  if (!(blob instanceof Blob)) return invalid();
+  if (blob.size < 24) return invalid();
+  if (blob.size > (5 * 1024 * 1024)) return invalid();
 
   const THEUIP_MAGIC = new Uint8Array([0x89, 0x54, 0x48, 0x45, 0x55, 0x49, 0x50, 0x0A]);
   
@@ -93,23 +99,36 @@ async function decode(the, blob) {
   const magicBytes = new Uint8Array(magicBuffer);
   
   for (let i = 0; i < THEUIP_MAGIC.length; i++) {
-    if (magicBytes[i] !== THEUIP_MAGIC[i]) return null;
+    if (magicBytes[i] !== THEUIP_MAGIC[i]) return invalid();
   }
 
   const sizeBuffer = await blob.slice(8, 12).arrayBuffer();
   const size = new DataView(sizeBuffer).getUint32(0, false);
   
-  if ( size > (5 * 1024 * 1024) ) return null;
+  if ( size > (5 * 1024 * 1024) ) return invalid();
 
   let cs = the.css, strs = the.strs;
   
+  let json;
   try {
     const dataBuffer = await blob.slice(12, blob.size).arrayBuffer();
     const compressedData = new Uint8Array(dataBuffer);
     const decompressed = unzlibSync(compressedData, { out: new Uint8Array(size) });
     const jsonString = strFromU8(decompressed);
-    const json = JSON.parse(jsonString);
+    json = JSON.parse(jsonString);
+  } catch (e) {
+    return invalid();
+  }
 
+  if (!json || typeof json !== 'object' || !json.theuip_version) {
+    return invalid();
+  }
+
+  if (json.theuip_version > version) {
+    return makeError("ValueError", `Builded for theuip ${json.theuip_version}. this: ${version}`);
+  }
+
+  try {
     if(json.style && json.style instanceof Object) {
       const c = filter_css({ ...dctj(the.css), ...json.style});
       const o = Object.keys(c);
@@ -131,14 +150,14 @@ async function decode(the, blob) {
       strs: strs
     };
   } catch (e) { 
-    return null; 
+    return invalid();
   }
 }
 
 function encode(theme) {
   if (!theme || typeof theme !== 'object') return null;
   
-  const data = {};
+  const data = { theuip_version: version };
   
   if (theme.style && theme.style instanceof Object) {
     data.style = theme.style;
