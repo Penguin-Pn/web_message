@@ -3,7 +3,6 @@ import { zlibSync, unzlibSync, strToU8, strFromU8 } from 'fflate.js';
 const version = 1;
 
 function filter_css(obj) {
-function filter_css(obj) {
   const allow = [
     "--bg-main", "--bg-panel", "--bg-chat", "--bg-msg-in", "--bg-msg-out",
     "--bg-input", "--bg-btn", "--bg-btn-hover", "--bg-btn-active", "--bg-hover",
