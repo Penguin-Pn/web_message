@@ -3,6 +3,7 @@ import { zlibSync, unzlibSync, strToU8, strFromU8 } from 'fflate.js';
 const version = 1;
 
 function filter_css(obj) {
+function filter_css(obj) {
   const allow = [
     "--bg-main", "--bg-panel", "--bg-chat", "--bg-msg-in", "--bg-msg-out",
     "--bg-input", "--bg-btn", "--bg-btn-hover", "--bg-btn-active", "--bg-hover",
@@ -16,18 +17,49 @@ function filter_css(obj) {
     "--status-away", "--status-busy", "--badge-bg", "--badge-text", "--scrollbar-thumb"
   ];
 
-  const isColor = (val) => {
-    if (typeof val !== 'string' || !val.trim()) return false;
-    if (val.startsWith('var(')) return true;
-    if (typeof CSS !== 'undefined' && CSS.supports) {
-      return CSS.supports('color', val);
+  const isColor = (val, _seen = new Set()) => {
+    if (typeof val !== "string" || !val.trim()) return false;
+    const v = val.trim();
+
+    if (v.startsWith("var(")) {
+      const name = v.slice(4, -1).trim().split(",")[0].trim();
+      if (!allow.includes(name)) return false;
+      if (_seen.has(name)) return false;
+      _seen.add(name);
+      const resolved = obj[name];
+      if (typeof resolved !== "string") return false;
+      return isColor(resolved, _seen);
     }
-    return /^(#[0-9a-f]{3,8}|rgba?\(.+\)|hsla?\(.+\)|[a-z]+)$/i.test(val.trim());
+
+    if (typeof CSS !== "undefined" && CSS.supports) {
+      return CSS.supports("color", v);
+    }
+
+    return /^(#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})|rgba?\(.+\)|hsla?\(.+\)|hwb\(.+\)|lab\(.+\)|lch\(.+\)|oklab\(.+\)|oklch\(.+\)|color\(.+\)|[a-z]+)$/i.test(
+      v
+    );
   };
 
-  const isImage = (val) => {
-    if (typeof val !== 'string') return false;
-    return /^(url\(.*\)|(linear|radial)-gradient\(.*\))/i.test(val.trim());
+  const isImage = (val, _seen = new Set()) => {
+    if (typeof val !== "string" || !val.trim()) return false;
+    const v = val.trim();
+
+    if (v.startsWith("var(")) {
+      const name = v.slice(4, -1).trim().split(",")[0].trim();
+      if (!allow.includes(name)) return false;
+      if (_seen.has(name)) return false;
+      _seen.add(name);
+      const resolved = obj[name];
+      if (typeof resolved !== "string") return false;
+      return isImage(resolved, _seen);
+    }
+
+    if (/^url\(/i.test(v)) return true;
+    if (/^(repeating-)?(linear|radial|conic)-gradient\(/i.test(v)) return true;
+    if (/^(image-set|cross-fade|element|paint)\(/i.test(v)) return true;
+    if (/^-(webkit|moz|o)-/i.test(v)) return true;
+
+    return false;
   };
 
   const result = {};
@@ -36,7 +68,7 @@ function filter_css(obj) {
     if (allow.includes(key)) {
       const value = obj[key];
 
-      if (key === '--bg-main' || key === '--bg-chat') {
+      if (key === "--bg-main" || key === "--bg-chat") {
         if (isColor(value) || isImage(value)) {
           result[key] = value;
         }
