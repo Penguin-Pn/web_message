@@ -84,31 +84,26 @@ function filter_css(obj) {
 
 function dctj(css) {
   if (!css || typeof css !== 'string') return {};
-  
+
   css = css.replace(/\/\*[\s\S]*?\*\//g, '');
-  
+
+  const match = css.match(/:root\s*\{([^}]*)\}/);
+  if (!match) return {};
+
   const json = {};
-  const blockRegex = /{([^}]+)}/g;
-  let match;
-  
-  while ((match = blockRegex.exec(css)) !== null) {
-    const declarations = match[1].split(';');
-    
-    for (let decl of declarations) {
-      if (!decl.trim()) continue;
-      
-      const colonIndex = decl.indexOf(':');
-      if (colonIndex === -1) continue;
-      
-      const key = decl.slice(0, colonIndex).trim();
-      const value = decl.slice(colonIndex + 1).trim();
-      
-      if (key && value) {
-        json[key] = value;
-      }
+
+  for (const decl of match[1].split(';')) {
+    const colonIndex = decl.indexOf(':');
+    if (colonIndex === -1) continue;
+
+    const key = decl.slice(0, colonIndex).trim();
+    const value = decl.slice(colonIndex + 1).trim();
+
+    if (key.startsWith('--') && value) {
+      json[key] = value;
     }
   }
-  
+
   return json;
 }
 
